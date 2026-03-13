@@ -1,0 +1,90 @@
+name: Build DualMonoConvert
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+
+  # ============================================================
+  # BUILD macOS → .dmg
+  # ============================================================
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install PyQt6 numpy soundfile pydub audioop-lts pyinstaller
+
+      - name: Install create-dmg
+        run: brew install create-dmg
+
+      - name: Build .app with PyInstaller
+        run: pyinstaller dualmonoconvert.spec --noconfirm
+
+      - name: Build .dmg
+        run: |
+          create-dmg \
+            --volname "DualMonoConvert 1.2" \
+            --window-pos 200 120 \
+            --window-size 600 400 \
+            --icon-size 100 \
+            --icon "DualMonoConvert.app" 175 190 \
+            --hide-extension "DualMonoConvert.app" \
+            --app-drop-link 425 190 \
+            --no-internet-enable \
+            "dist/DualMonoConvert_v1.2_macOS.dmg" \
+            "dist/DualMonoConvert.app"
+
+      - name: Upload .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DualMonoConvert_macOS
+          path: dist/DualMonoConvert_v1.2_macOS.dmg
+          retention-days: 30
+
+  # ============================================================
+  # BUILD Windows → .exe + installer
+  # ============================================================
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install PyQt6 numpy soundfile pydub audioop-lts pyinstaller
+
+      - name: Build .exe with PyInstaller
+        run: pyinstaller dualmonoconvert_windows.spec --noconfirm
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes
+
+      - name: Build installer with Inno Setup
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer_windows.iss
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DualMonoConvert_Windows
+          path: dist/DualMonoConvert_v1.2_Windows_Setup.exe
+          retention-days: 30
