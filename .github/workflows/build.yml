@@ -7,9 +7,6 @@ on:
 
 jobs:
 
-  # ============================================================
-  # BUILD macOS → .dmg
-  # ============================================================
   build-macos:
     runs-on: macos-latest
 
@@ -20,7 +17,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.13'
 
       - name: Install dependencies
         run: |
@@ -53,9 +50,6 @@ jobs:
           path: dist/DualMonoConvert_v1.2_macOS.dmg
           retention-days: 30
 
-  # ============================================================
-  # BUILD Windows → .exe + installer
-  # ============================================================
   build-windows:
     runs-on: windows-latest
 
@@ -66,7 +60,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.13'
 
       - name: Install dependencies
         run: |
@@ -79,8 +73,9 @@ jobs:
         run: choco install innosetup --yes
 
       - name: Build installer with Inno Setup
+        shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer_windows.iss
+          Start-Process -FilePath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" -ArgumentList "installer_windows.iss" -Wait -NoNewWindow
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
