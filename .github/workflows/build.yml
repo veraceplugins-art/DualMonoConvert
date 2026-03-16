@@ -2,8 +2,8 @@ name: Build DualMonoConvert
 
 on:
   push:
-    branches: [ main ]
-  workflow_dispatch:
+    branches:
+      - main
 
 jobs:
 
@@ -11,80 +11,81 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repo
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: "3.11"
 
       - name: Install dependencies
         run: |
-          pip install PyQt6 numpy soundfile pydub audioop-lts pyinstaller
-
-      - name: Install system dependencies
-        run: |
-          brew install ffmpeg
-          brew install create-dmg
+          pip install --upgrade pip
+          pip install -r requirements.txt
 
       - name: Build .app with PyInstaller
-        run: pyinstaller dualmonoconvert.spec --noconfirm
-
-      - name: Build .dmg
         run: |
+          pyinstaller \
+            --onefile \
+            --windowed \
+            --name "DualMonoConvert" \
+            --icon "assets/dmc_logo_02.icns" \
+            dualmonoconvert_v02.py
+
+      - name: Create .dmg
+        run: |
+          brew install create-dmg
           create-dmg \
-            --volname "DualMonoConvert 1.2" \
+            --volname "DualMonoConvert" \
+            --volicon "assets/dmc_logo_02.icns" \
             --window-pos 200 120 \
             --window-size 600 400 \
             --icon-size 100 \
             --icon "DualMonoConvert.app" 175 190 \
             --hide-extension "DualMonoConvert.app" \
             --app-drop-link 425 190 \
-            --no-internet-enable \
-            "dist/DualMonoConvert_v1.2_macOS.dmg" \
-            "dist/DualMonoConvert.app"
+            "DualMonoConvert.dmg" \
+            "dist/"
 
       - name: Upload .dmg artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DualMonoConvert_macOS
-          path: dist/DualMonoConvert_v1.2_macOS.dmg
-          retention-days: 30
+          name: DualMonoConvert-macOS
+          path: DualMonoConvert.dmg
 
   build-windows:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repo
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: "3.11"
 
       - name: Install dependencies
         run: |
-          pip install PyQt6 numpy soundfile pydub audioop-lts pyinstaller
+          pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Install system dependencies
-        run: choco install ffmpeg --yes
+      - name: Install ffmpeg
+        run: |
+          choco install ffmpeg -y
 
       - name: Build .exe with PyInstaller
-        run: pyinstaller dualmonoconvert_windows.spec --noconfirm
-
-      - name: Install Inno Setup
-        run: choco install innosetup --yes
-
-      - name: Build installer with Inno Setup
-        shell: pwsh
         run: |
-          Start-Process -FilePath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" -ArgumentList "installer_windows.iss" -Wait -NoNewWindow
+          pyinstaller `
+            --onefile `
+            --windowed `
+            --name "DualMonoConvert" `
+            --icon "assets/dmc_logo_02.ico" `
+            dualmonoconvert_v02.py
 
-      - name: Upload installer artifact
+      - name: Upload .exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DualMonoConvert_Windows
-          path: dist/DualMonoConvert_v1.2_Windows_Setup.exe
-          retention-days: 30
+          name: DualMonoConvert-Windows
+          path: dist/DualMonoConvert.exe
