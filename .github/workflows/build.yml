@@ -23,8 +23,10 @@ jobs:
         run: |
           pip install PyQt6 numpy soundfile pydub audioop-lts pyinstaller
 
-      - name: Install create-dmg
-        run: brew install create-dmg
+      - name: Install system dependencies
+        run: |
+          brew install ffmpeg
+          brew install create-dmg
 
       - name: Build .app with PyInstaller
         run: pyinstaller dualmonoconvert.spec --noconfirm
@@ -65,6 +67,9 @@ jobs:
       - name: Install dependencies
         run: |
           pip install PyQt6 numpy soundfile pydub audioop-lts pyinstaller
+
+      - name: Install system dependencies
+        run: choco install ffmpeg --yes
 
       - name: Build .exe with PyInstaller
         run: pyinstaller dualmonoconvert_windows.spec --noconfirm
