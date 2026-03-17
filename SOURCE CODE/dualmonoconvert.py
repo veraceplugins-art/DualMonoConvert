@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-DualMonoConvert v2.3
-Changelog v2.3:
-- Cerchio + centrato matematicamente al centro della finestra
-  tramite QGridLayout a 3 colonne con stretch uguale su col 0 e col 2
+DualMonoConvert v2.4
+Changelog v2.4:
+- Fix: PATH injection per bundle PyInstaller (ffprobe not found su macOS e Windows)
+- Fix: bitrate MP3 export corretto a 320k (era erroneamente impostato su sample rate)
 """
 
 import os
@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QFileDialog, QTextEdit, QProgressBar, QHeaderView, QCheckBox,
     QMessageBox
 )
+
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint
 from PyQt6.QtGui import (
     QDragEnterEvent, QDropEvent, QCursor,
@@ -32,17 +33,17 @@ import soundfile as sf
 # ============================================================================
 
 SUPPORTED_EXTENSIONS = {'.wav', '.aif', '.aiff', '.mp3'}
-PLANAR_URL           = "https://www.planaraudio.com/"
+PLANAR_URL = "https://www.planaraudio.com/"
 
-ACCENT       = "#aaff00"
-BG_MAIN      = "#1a1a1a"
+ACCENT = "#aaff00"
+BG_MAIN = "#1a1a1a"
 BG_SECONDARY = "#222222"
-BG_ALT_ROW   = "#262626"
-BG_HEADER    = "#2a2a2a"
-BORDER       = "#333333"
-TEXT         = "#e0e0e0"
-TEXT_MUTED   = "#888888"
-LINK_COLOR   = "#64b5f6"
+BG_ALT_ROW = "#262626"
+BG_HEADER = "#2a2a2a"
+BORDER = "#333333"
+TEXT = "#e0e0e0"
+TEXT_MUTED = "#888888"
+LINK_COLOR = "#64b5f6"
 
 # ============================================================================
 # DARK STYLESHEET
@@ -139,6 +140,20 @@ QMessageBox QPushButton:hover {{
 # CORE LOGIC
 # ============================================================================
 
+def _setup_frozen_path():
+    """
+    FIX BUG: Inietta sys._MEIPASS/bin in os.environ['PATH'] quando siamo
+    nel bundle PyInstaller (frozen). Necessario affinché pydub trovi ffprobe
+    tramite shutil.which() internamente, indipendente da AudioSegment.ffprobe.
+    Funziona identico su macOS e Windows.
+    """
+    if getattr(sys, 'frozen', False):
+        bin_dir = os.path.join(sys._MEIPASS, 'bin')
+        current_path = os.environ.get('PATH', '')
+        if bin_dir not in current_path:
+            os.environ['PATH'] = bin_dir + os.pathsep + current_path
+
+
 def is_dual_mono(filepath):
     try:
         data, samplerate = sf.read(filepath, always_2d=True)
@@ -148,7 +163,7 @@ def is_dual_mono(filepath):
     if data.shape[1] != 2:
         return False, f"Not stereo ({data.shape[1]} channels)"
 
-    left  = data[:, 0]
+    left = data[:, 0]
     right = data[:, 1]
 
     if np.array_equal(left, right):
@@ -191,19 +206,16 @@ def convert_to_mono(filepath):
 def get_ffmpeg_path():
     """Cerca ffmpeg/ffprobe nel bundle PyInstaller, poi nel sistema."""
     if getattr(sys, 'frozen', False):
-        # Siamo dentro il bundle PyInstaller
         base = sys._MEIPASS
-        ffmpeg  = os.path.join(base, 'bin', 'ffmpeg')
+        ffmpeg = os.path.join(base, 'bin', 'ffmpeg')
         ffprobe = os.path.join(base, 'bin', 'ffprobe')
-        # Windows
         if platform.system() == 'Windows':
-            ffmpeg  += '.exe'
+            ffmpeg += '.exe'
             ffprobe += '.exe'
         return ffmpeg, ffprobe
     else:
-        # Siamo in sviluppo — cerca nel sistema
         import shutil
-        ffmpeg  = shutil.which('ffmpeg')  or '/opt/homebrew/bin/ffmpeg'
+        ffmpeg = shutil.which('ffmpeg') or '/opt/homebrew/bin/ffmpeg'
         ffprobe = shutil.which('ffprobe') or '/opt/homebrew/bin/ffprobe'
         return ffmpeg, ffprobe
 
@@ -214,7 +226,7 @@ def convert_mp3_to_mono(filepath):
 
         ffmpeg_path, ffprobe_path = get_ffmpeg_path()
         AudioSegment.converter = ffmpeg_path
-        AudioSegment.ffprobe   = ffprobe_path
+        AudioSegment.ffprobe = ffprobe_path
 
         audio = AudioSegment.from_mp3(filepath)
 
@@ -222,8 +234,9 @@ def convert_mp3_to_mono(filepath):
             return False, "Not stereo, skipped"
 
         mono = audio.set_channels(1)
-        tmp  = filepath + '.tmp.mp3'
-        mono.export(tmp, format='mp3', bitrate=f"{audio.frame_rate // 1000}k")
+        tmp = filepath + '.tmp.mp3'
+        # FIX BUG: era f"{audio.frame_rate // 1000}k" (sample rate, non bitrate)
+        mono.export(tmp, format='mp3', bitrate="320k")
         os.replace(tmp, filepath)
         return True, "MP3 converted to mono"
 
@@ -244,13 +257,14 @@ def open_with_default_app(filepath):
     elif platform.system() == 'Windows':
         os.startfile(filepath)
 
+
 # ============================================================================
 # WORKER THREADS
 # ============================================================================
 
 class ScanThread(QThread):
     progress = pyqtSignal(int, int)
-    log      = pyqtSignal(str)
+    log = pyqtSignal(str)
     finished = pyqtSignal(list)
 
     def __init__(self, files_list):
@@ -258,9 +272,9 @@ class ScanThread(QThread):
         self.files_list = files_list
 
     def run(self):
-        results     = []
+        results = []
         total_files = len(self.files_list)
-        total_dual  = 0
+        total_dual = 0
 
         self.log.emit(f"Found {total_files} audio file(s) to check\n")
 
@@ -277,12 +291,12 @@ class ScanThread(QThread):
                 ext = os.path.splitext(filename)[1].upper().replace('.', '')
                 self.log.emit(f"✅ DUAL MONO: {filename}\n")
                 results.append({
-                    'convert':    True,
-                    'filepath':   filepath,
-                    'filename':   filename,
-                    'format':     ext,
+                    'convert': True,
+                    'filepath': filepath,
+                    'filename': filename,
+                    'format': ext,
                     'size_bytes': file_size,
-                    'reason':     reason
+                    'reason': reason
                 })
 
         self.log.emit(f"\n{'='*50}\n📊 SCAN RESULTS\n{'='*50}\n")
@@ -294,7 +308,7 @@ class ScanThread(QThread):
 
 class ConvertThread(QThread):
     progress = pyqtSignal(int, int)
-    log      = pyqtSignal(str)
+    log = pyqtSignal(str)
     finished = pyqtSignal(int, int)
 
     def __init__(self, files_to_convert):
@@ -302,7 +316,7 @@ class ConvertThread(QThread):
         self.files_to_convert = files_to_convert
 
     def run(self):
-        total_ok    = 0
+        total_ok = 0
         total_error = 0
         total_files = len(self.files_to_convert)
 
@@ -332,6 +346,7 @@ class ConvertThread(QThread):
         self.log.emit(f"Converted: {total_ok}\nErrors: {total_error}\n")
         self.log.emit(f"\n✅ Conversion complete!\n")
         self.finished.emit(total_ok, total_error)
+
 
 # ============================================================================
 # UI COMPONENTS
@@ -363,7 +378,7 @@ class ClickableFilename(QLabel):
         self.filepath = filepath
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setText(
-            f'<a href="#" style="color:{LINK_COLOR}; text-decoration:none;">{text}</a>'
+            f'<span style="color:{LINK_COLOR}; text-decoration:underline;">{text}</span>'
         )
         self.setTextFormat(Qt.TextFormat.RichText)
         self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
@@ -458,7 +473,7 @@ def _collect_files(urls):
 
 
 class FullDropZone(QWidget):
-    files_dropped  = pyqtSignal(list)
+    files_dropped = pyqtSignal(list)
     browse_clicked = pyqtSignal()
 
     def __init__(self):
@@ -470,23 +485,19 @@ class FullDropZone(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # ── Grid 3 colonne: stretch | cerchio fisso | stretch ──
-        # Col 0 e col 2 hanno stretch=1 uguale → col 1 (cerchio) è al centro esatto
         grid = QGridLayout()
         grid.setSpacing(0)
         grid.setContentsMargins(40, 0, 40, 0)
-        grid.setColumnStretch(0, 1)   # col sinistra — elastica
-        grid.setColumnStretch(1, 0)   # col centro  — fixed (il cerchio)
-        grid.setColumnStretch(2, 1)   # col destra  — elastica
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 0)
+        grid.setColumnStretch(2, 1)
 
-        # Col 0 — Logo allineato a destra
         self.logo = LogoLabel(size="large")
         grid.addWidget(
             self.logo, 0, 0,
             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         )
 
-        # Col 1 — Cerchio + al centro assoluto
         self.circle = DropCircleLarge()
         circle_wrap = QWidget()
         circle_wrap.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -498,7 +509,6 @@ class FullDropZone(QWidget):
             Qt.AlignmentFlag.AlignCenter
         )
 
-        # Col 2 — Testo allineato a sinistra
         right_text = QLabel("Add or Drop\nAudio Files\nand Folders")
         right_text.setStyleSheet(
             f"color: {TEXT_MUTED}; font-size: 13pt; line-height: 1.6; background: transparent;"
@@ -518,7 +528,6 @@ class FullDropZone(QWidget):
         outer.addWidget(hint)
 
     def paintEvent(self, event):
-        """Cerchi radiali centrati sul centro reale del DropCircleLarge."""
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         circle_center = self.circle.mapTo(self, QPoint(90, 90))
@@ -541,7 +550,7 @@ class FullDropZone(QWidget):
 
 
 class CompactDropStrip(QWidget):
-    files_dropped  = pyqtSignal(list)
+    files_dropped = pyqtSignal(list)
     browse_clicked = pyqtSignal()
 
     def __init__(self):
@@ -580,6 +589,7 @@ class CompactDropStrip(QWidget):
         if files:
             self.files_dropped.emit(files)
 
+
 # ============================================================================
 # MAIN WINDOW
 # ============================================================================
@@ -587,9 +597,9 @@ class CompactDropStrip(QWidget):
 class DualMonoConvertApp(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.scan_results   = []
-        self.pending_files  = []
-        self.scan_thread    = None
+        self.scan_results = []
+        self.pending_files = []
+        self.scan_thread = None
         self.convert_thread = None
         self._init_ui()
 
@@ -605,13 +615,11 @@ class DualMonoConvertApp(QMainWindow):
         self._root.setContentsMargins(0, 0, 0, 0)
         self._root.setSpacing(0)
 
-        # ── Full drop zone ──
         self.full_drop = FullDropZone()
         self.full_drop.files_dropped.connect(self._on_files_received)
         self.full_drop.browse_clicked.connect(self._browse)
         self._root.addWidget(self.full_drop)
 
-        # ── Post-upload panel ──
         self.post_panel = QWidget()
         self.post_panel.setVisible(False)
 
@@ -619,7 +627,6 @@ class DualMonoConvertApp(QMainWindow):
         pl.setContentsMargins(20, 14, 20, 16)
         pl.setSpacing(10)
 
-        # Top row: Home | stretch | Logo | stretch | spacer
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
 
@@ -657,13 +664,11 @@ class DualMonoConvertApp(QMainWindow):
 
         pl.addLayout(top_row)
 
-        # Compact strip
         self.strip = CompactDropStrip()
         self.strip.files_dropped.connect(self._on_files_received)
         self.strip.browse_clicked.connect(self._browse)
         pl.addWidget(self.strip)
 
-        # Toolbar
         toolbar_row = QHBoxLayout()
         toolbar_row.setContentsMargins(2, 0, 2, 0)
 
@@ -689,7 +694,6 @@ class DualMonoConvertApp(QMainWindow):
         toolbar_row.addStretch()
         pl.addLayout(toolbar_row)
 
-        # Table
         self.table = QTableWidget()
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels(["", "▶", "Filename", "Format", "Size KB", "Reason"])
@@ -706,14 +710,12 @@ class DualMonoConvertApp(QMainWindow):
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         pl.addWidget(self.table)
 
-        # Progress bar
         self.progress = QProgressBar()
         self.progress.setVisible(False)
         self.progress.setFixedHeight(5)
         self.progress.setTextVisible(False)
         pl.addWidget(self.progress)
 
-        # Convert button
         self.convert_btn = QPushButton("Convert Selected to Mono")
         self.convert_btn.setFixedHeight(48)
         self.convert_btn.setEnabled(False)
@@ -738,7 +740,6 @@ class DualMonoConvertApp(QMainWindow):
         self.convert_btn.clicked.connect(self._start_convert)
         pl.addWidget(self.convert_btn)
 
-        # Log
         self.log = QTextEdit()
         self.log.setReadOnly(True)
         self.log.setFixedHeight(140)
@@ -757,7 +758,6 @@ class DualMonoConvertApp(QMainWindow):
 
         self._root.addWidget(self.post_panel)
 
-    # ── Window-level drag & drop ──
     def dragEnterEvent(self, event: QDragEnterEvent):
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
@@ -767,11 +767,10 @@ class DualMonoConvertApp(QMainWindow):
         if files:
             self._on_files_received(files)
 
-    # ── Navigation ──
     def _go_home(self):
         self.post_panel.setVisible(False)
         self.full_drop.setVisible(True)
-        self.scan_results  = []
+        self.scan_results = []
         self.pending_files = []
         self.table.setRowCount(0)
         self.log.clear()
@@ -783,9 +782,8 @@ class DualMonoConvertApp(QMainWindow):
         self.full_drop.setVisible(False)
         self.post_panel.setVisible(True)
 
-    # ── File handling ──
     def _on_files_received(self, files):
-        existing  = set(self.pending_files)
+        existing = set(self.pending_files)
         new_files = [f for f in files if f not in existing]
         self.pending_files.extend(new_files)
         self._show_post()
@@ -805,7 +803,6 @@ class DualMonoConvertApp(QMainWindow):
             else:
                 self._log("⚠️ No supported audio files found in selected folder.\n")
 
-    # ── Select All / Deselect All ──
     def _toggle_select_all(self):
         all_checked = all(
             self._get_checkbox(row).isChecked()
@@ -819,7 +816,6 @@ class DualMonoConvertApp(QMainWindow):
     def _get_checkbox(self, row):
         return self.table.cellWidget(row, 0).findChild(QCheckBox)
 
-    # ── Scan ──
     def _start_scan(self):
         if not self.pending_files:
             return
@@ -847,7 +843,6 @@ class DualMonoConvertApp(QMainWindow):
             QMessageBox.information(self, "No Dual Mono Files",
                                     "No dual mono files found in selection.")
 
-    # ── Table ──
     def _populate_table(self, results):
         self.table.setRowCount(len(results))
 
@@ -896,7 +891,6 @@ class DualMonoConvertApp(QMainWindow):
             reason_item.setForeground(QColor(TEXT_MUTED))
             self.table.setItem(row, 5, reason_item)
 
-    # ── Convert ──
     def _start_convert(self):
         to_convert = []
         for row in range(self.table.rowCount()):
@@ -914,6 +908,7 @@ class DualMonoConvertApp(QMainWindow):
             f"Convert {len(to_convert)} file(s) to mono?\n\n⚠️ Original files will be overwritten!",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
+
         if reply != QMessageBox.StandardButton.Yes:
             return
 
@@ -936,12 +931,11 @@ class DualMonoConvertApp(QMainWindow):
             QMessageBox.warning(self, "Completed with Errors",
                                 f"Converted: {success}\nErrors: {errors}\n\nCheck log for details.")
         self.table.setRowCount(0)
-        self.scan_results  = []
+        self.scan_results = []
         self.pending_files = []
         self.convert_btn.setEnabled(False)
         self.select_all_btn.setText("Select All")
 
-    # ── Helpers ──
     def _update_progress(self, current, total):
         self.progress.setMaximum(total)
         self.progress.setValue(current)
@@ -952,11 +946,15 @@ class DualMonoConvertApp(QMainWindow):
             self.log.verticalScrollBar().maximum()
         )
 
+
 # ============================================================================
 # ENTRY POINT
 # ============================================================================
 
 def main():
+    # FIX BUG: PATH injection deve essere il primissimo step, prima di tutto
+    _setup_frozen_path()
+
     missing = []
     for lib in ['numpy', 'soundfile', 'pydub']:
         try:
@@ -970,7 +968,7 @@ def main():
 
     if missing:
         print(f"❌ Missing libraries: {', '.join(missing)}")
-        print(f"   pip install {' '.join(missing)}")
+        print(f" pip install {' '.join(missing)}")
         sys.exit(1)
 
     app = QApplication(sys.argv)
