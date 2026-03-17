@@ -25,11 +25,15 @@ jobs:
           pip install -r requirements.txt
 
       - name: Download ffmpeg static binary (macOS)
+        uses: FedericoCarboni/setup-ffmpeg@v3
+        id: setup-ffmpeg
+
+      - name: Copy static ffmpeg binaries to bundle_bins
         run: |
-          brew install ffmpeg
           mkdir -p bundle_bins
           cp $(which ffmpeg) bundle_bins/ffmpeg
           cp $(which ffprobe) bundle_bins/ffprobe
+          chmod +x bundle_bins/ffmpeg bundle_bins/ffprobe
 
       - name: Build .app with PyInstaller
         run: |
@@ -40,7 +44,7 @@ jobs:
             --icon "assets/dmc_logo_02.icns" \
             --add-binary "bundle_bins/ffmpeg:bin" \
             --add-binary "bundle_bins/ffprobe:bin" \
-            dualmonoconvert_v02.py
+            dualmonoconvert.py
 
       - name: Create .dmg
         run: |
@@ -81,11 +85,14 @@ jobs:
           pip install -r requirements.txt
 
       - name: Download ffmpeg static binary (Windows)
+        uses: FedericoCarboni/setup-ffmpeg@v3
+        id: setup-ffmpeg
+
+      - name: Copy static ffmpeg binaries to bundle_bins
         run: |
-          choco install ffmpeg -y
-          mkdir bundle_bins
-          copy "C:\ProgramData\chocolatey\bin\ffmpeg.exe" bundle_bins\ffmpeg.exe
-          copy "C:\ProgramData\chocolatey\bin\ffprobe.exe" bundle_bins\ffprobe.exe
+          New-Item -ItemType Directory -Force -Path bundle_bins
+          Copy-Item (Get-Command ffmpeg).Source bundle_bins\ffmpeg.exe
+          Copy-Item (Get-Command ffprobe).Source bundle_bins\ffprobe.exe
 
       - name: Build .exe with PyInstaller
         run: |
@@ -96,7 +103,7 @@ jobs:
             --icon "assets/dmc_logo_02.ico" `
             --add-binary "bundle_bins/ffmpeg.exe;bin" `
             --add-binary "bundle_bins/ffprobe.exe;bin" `
-            dualmonoconvert_v02.py
+            dualmonoconvert.py
 
       - name: Upload .exe artifact
         uses: actions/upload-artifact@v4
