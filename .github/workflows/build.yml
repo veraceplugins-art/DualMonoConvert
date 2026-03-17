@@ -8,7 +8,7 @@ on:
 jobs:
 
   build-macos:
-    runs-on: macos-13
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repo
@@ -22,27 +22,38 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r "SOURCE CODE/requirements.txt"
 
-      - name: Download ffmpeg static binary (macOS)
+      - name: Install ffmpeg and dylibbundler
+        run: |
+          brew install ffmpeg dylibbundler
+
+      - name: Bundle ffmpeg + dylibs
         run: |
           mkdir -p bundle_bins
-          curl -L "https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip" -o /tmp/ffmpeg.zip
-          curl -L "https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip" -o /tmp/ffprobe.zip
-          unzip /tmp/ffmpeg.zip -d bundle_bins/
-          unzip /tmp/ffprobe.zip -d bundle_bins/
+          cp $(which ffmpeg) bundle_bins/ffmpeg
+          cp $(which ffprobe) bundle_bins/ffprobe
           chmod +x bundle_bins/ffmpeg bundle_bins/ffprobe
+          dylibbundler -od -b \
+            -x bundle_bins/ffmpeg \
+            -x bundle_bins/ffprobe \
+            -d bundle_bins/ \
+            -p @loader_path/ \
+            -ignore-system-libs
 
       - name: Build .app with PyInstaller
         run: |
+          ADD_BINS=""
+          for f in bundle_bins/*; do
+            ADD_BINS="$ADD_BINS --add-binary $f:bin"
+          done
           pyinstaller \
             --onefile \
             --windowed \
             --name "DualMonoConvert" \
             --icon "assets/dmc_logo_02.icns" \
-            --add-binary "bundle_bins/ffmpeg:bin" \
-            --add-binary "bundle_bins/ffprobe:bin" \
-            SOURCE\ CODE/dualmonoconvert.py
+            $ADD_BINS \
+            "SOURCE CODE/dualmonoconvert.py"
 
       - name: Create .dmg
         run: |
@@ -80,7 +91,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r "SOURCE CODE/requirements.txt"
 
       - name: Download ffmpeg static binary (Windows)
         run: |
