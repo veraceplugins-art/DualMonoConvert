@@ -24,15 +24,13 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Download ffmpeg static binary (macOS)
-        uses: FedericoCarboni/setup-ffmpeg@v3
-        id: setup-ffmpeg
-
-      - name: Copy static ffmpeg binaries to bundle_bins
+      - name: Download ffmpeg static binary (macOS x64)
         run: |
           mkdir -p bundle_bins
-          cp $(which ffmpeg) bundle_bins/ffmpeg
-          cp $(which ffprobe) bundle_bins/ffprobe
+          curl -L "https://evermeet.cx/ffmpeg/getrelease/ffmpeg/zip" -o /tmp/ffmpeg.zip
+          curl -L "https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip" -o /tmp/ffprobe.zip
+          unzip /tmp/ffmpeg.zip -d bundle_bins/
+          unzip /tmp/ffprobe.zip -d bundle_bins/
           chmod +x bundle_bins/ffmpeg bundle_bins/ffprobe
 
       - name: Build .app with PyInstaller
@@ -84,15 +82,13 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Download ffmpeg static binary (Windows)
-        uses: FedericoCarboni/setup-ffmpeg@v3
-        id: setup-ffmpeg
-
-      - name: Copy static ffmpeg binaries to bundle_bins
+      - name: Download ffmpeg static binary (Windows x64)
         run: |
           New-Item -ItemType Directory -Force -Path bundle_bins
-          Copy-Item (Get-Command ffmpeg).Source bundle_bins\ffmpeg.exe
-          Copy-Item (Get-Command ffprobe).Source bundle_bins\ffprobe.exe
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile "$env:TEMP\ffmpeg.zip"
+          Expand-Archive -Path "$env:TEMP\ffmpeg.zip" -DestinationPath "$env:TEMP\ffmpeg_extracted" -Force
+          Copy-Item "$env:TEMP\ffmpeg_extracted\ffmpeg-master-latest-win64-gpl\bin\ffmpeg.exe" bundle_bins\ffmpeg.exe
+          Copy-Item "$env:TEMP\ffmpeg_extracted\ffmpeg-master-latest-win64-gpl\bin\ffprobe.exe" bundle_bins\ffprobe.exe
 
       - name: Build .exe with PyInstaller
         run: |
