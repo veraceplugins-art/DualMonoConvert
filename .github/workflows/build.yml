@@ -31,8 +31,8 @@ jobs:
       - name: Bundle ffmpeg + dylibs
         run: |
           mkdir -p bundle_bins
-          cp $(which ffmpeg) bundle_bins/ffmpeg
-          cp $(which ffprobe) bundle_bins/ffprobe
+          cp /opt/homebrew/bin/ffmpeg bundle_bins/ffmpeg
+          cp /opt/homebrew/bin/ffprobe bundle_bins/ffprobe
           chmod +x bundle_bins/ffmpeg bundle_bins/ffprobe
           dylibbundler -od -b \
             -x bundle_bins/ffmpeg \
