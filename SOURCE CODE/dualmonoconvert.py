@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-DualMonoConvert v2.4
-Changelog v2.4:
-- Fix: PATH injection per bundle PyInstaller (ffprobe not found su macOS e Windows)
-- Fix: bitrate MP3 export corretto a 320k (era erroneamente impostato su sample rate)
+DualMonoConvert v2.5
+Changelog v2.5:
+- Fix: convert_mp3_to_mono() bypassa pydub completamente, usa subprocess ffmpeg diretto
+- Fix: rimossa dipendenza da ffprobe per la conversione MP3
+- Fix: PATH injection mantenuta per robustezza generale
+- Fix: bitrate MP3 export 320k (fix v2.4 mantenuto)
 """
 
 import os
@@ -141,12 +143,7 @@ QMessageBox QPushButton:hover {{
 # ============================================================================
 
 def _setup_frozen_path():
-    """
-    FIX BUG: Inietta sys._MEIPASS/bin in os.environ['PATH'] quando siamo
-    nel bundle PyInstaller (frozen). Necessario affinché pydub trovi ffprobe
-    tramite shutil.which() internamente, indipendente da AudioSegment.ffprobe.
-    Funziona identico su macOS e Windows.
-    """
+    """Inietta sys._MEIPASS/bin in PATH nel bundle PyInstaller."""
     if getattr(sys, 'frozen', False):
         bin_dir = os.path.join(sys._MEIPASS, 'bin')
         current_path = os.environ.get('PATH', '')
@@ -221,22 +218,32 @@ def get_ffmpeg_path():
 
 
 def convert_mp3_to_mono(filepath):
+    """
+    Conversione MP3 → mono via subprocess ffmpeg diretto.
+    Bypassa pydub completamente: nessuna chiamata a ffprobe.
+    """
     try:
-        from pydub import AudioSegment
-
-        ffmpeg_path, ffprobe_path = get_ffmpeg_path()
-        AudioSegment.converter = ffmpeg_path
-        AudioSegment.ffprobe = ffprobe_path
-
-        audio = AudioSegment.from_mp3(filepath)
-
-        if audio.channels != 2:
-            return False, "Not stereo, skipped"
-
-        mono = audio.set_channels(1)
+        ffmpeg_path, _ = get_ffmpeg_path()
         tmp = filepath + '.tmp.mp3'
-        # FIX BUG: era f"{audio.frame_rate // 1000}k" (sample rate, non bitrate)
-        mono.export(tmp, format='mp3', bitrate="320k")
+
+        cmd = [
+            ffmpeg_path,
+            '-y',
+            '-i', filepath,
+            '-ac', '1',
+            '-b:a', '320k',
+            tmp
+        ]
+
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True
+        )
+
+        if result.returncode != 0:
+            return False, f"ffmpeg error: {result.stderr[-300:]}"
+
         os.replace(tmp, filepath)
         return True, "MP3 converted to mono"
 
@@ -952,11 +959,10 @@ class DualMonoConvertApp(QMainWindow):
 # ============================================================================
 
 def main():
-    # FIX BUG: PATH injection deve essere il primissimo step, prima di tutto
     _setup_frozen_path()
 
     missing = []
-    for lib in ['numpy', 'soundfile', 'pydub']:
+    for lib in ['numpy', 'soundfile']:
         try:
             __import__(lib)
         except ImportError:
@@ -980,3 +986,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

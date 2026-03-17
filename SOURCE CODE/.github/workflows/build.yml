@@ -1,0 +1,112 @@
+name: Build DualMonoConvert
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download ffmpeg static binary (macOS)
+        uses: FedericoCarboni/setup-ffmpeg@v3
+        id: setup-ffmpeg
+
+      - name: Copy static ffmpeg binaries to bundle_bins
+        run: |
+          mkdir -p bundle_bins
+          cp $(which ffmpeg) bundle_bins/ffmpeg
+          cp $(which ffprobe) bundle_bins/ffprobe
+          chmod +x bundle_bins/ffmpeg bundle_bins/ffprobe
+
+      - name: Build .app with PyInstaller
+        run: |
+          pyinstaller \
+            --onefile \
+            --windowed \
+            --name "DualMonoConvert" \
+            --icon "assets/dmc_logo_02.icns" \
+            --add-binary "bundle_bins/ffmpeg:bin" \
+            --add-binary "bundle_bins/ffprobe:bin" \
+            dualmonoconvert.py
+
+      - name: Create .dmg
+        run: |
+          brew install create-dmg
+          create-dmg \
+            --volname "DualMonoConvert" \
+            --volicon "assets/dmc_logo_02.icns" \
+            --window-pos 200 120 \
+            --window-size 600 400 \
+            --icon-size 100 \
+            --icon "DualMonoConvert.app" 175 190 \
+            --hide-extension "DualMonoConvert.app" \
+            --app-drop-link 425 190 \
+            "DualMonoConvert.dmg" \
+            "dist/"
+
+      - name: Upload .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DualMonoConvert-macOS
+          path: DualMonoConvert.dmg
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download ffmpeg static binary (Windows)
+        uses: FedericoCarboni/setup-ffmpeg@v3
+        id: setup-ffmpeg
+
+      - name: Copy static ffmpeg binaries to bundle_bins
+        run: |
+          New-Item -ItemType Directory -Force -Path bundle_bins
+          Copy-Item (Get-Command ffmpeg).Source bundle_bins\ffmpeg.exe
+          Copy-Item (Get-Command ffprobe).Source bundle_bins\ffprobe.exe
+
+      - name: Build .exe with PyInstaller
+        run: |
+          pyinstaller `
+            --onefile `
+            --windowed `
+            --name "DualMonoConvert" `
+            --icon "assets/dmc_logo_02.ico" `
+            --add-binary "bundle_bins/ffmpeg.exe;bin" `
+            --add-binary "bundle_bins/ffprobe.exe;bin" `
+            dualmonoconvert.py
+
+      - name: Upload .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DualMonoConvert-Windows
+          path: dist/DualMonoConvert.exe
