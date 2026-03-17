@@ -39,7 +39,8 @@ jobs:
             -x bundle_bins/ffprobe \
             -d bundle_bins/ \
             -p @loader_path/ \
-            -ignore-system-libs
+            -i /usr/lib \
+            -i /System/Library
 
       - name: Build .app with PyInstaller
         run: |
