@@ -188,13 +188,31 @@ def convert_to_mono(filepath):
         return False, f"Error: {e}"
 
 
+def get_ffmpeg_path():
+    """Cerca ffmpeg/ffprobe nel bundle PyInstaller, poi nel sistema."""
+    if getattr(sys, 'frozen', False):
+        # Siamo dentro il bundle PyInstaller
+        base = sys._MEIPASS
+        ffmpeg  = os.path.join(base, 'bin', 'ffmpeg')
+        ffprobe = os.path.join(base, 'bin', 'ffprobe')
+        # Windows
+        if platform.system() == 'Windows':
+            ffmpeg  += '.exe'
+            ffprobe += '.exe'
+        return ffmpeg, ffprobe
+    else:
+        # Siamo in sviluppo — cerca nel sistema
+        import shutil
+        ffmpeg  = shutil.which('ffmpeg')  or '/opt/homebrew/bin/ffmpeg'
+        ffprobe = shutil.which('ffprobe') or '/opt/homebrew/bin/ffprobe'
+        return ffmpeg, ffprobe
+
+
 def convert_mp3_to_mono(filepath):
     try:
         from pydub import AudioSegment
-        import shutil
 
-        ffmpeg_path  = shutil.which('ffmpeg')  or '/opt/homebrew/bin/ffmpeg'
-        ffprobe_path = shutil.which('ffprobe') or '/opt/homebrew/bin/ffprobe'
+        ffmpeg_path, ffprobe_path = get_ffmpeg_path()
         AudioSegment.converter = ffmpeg_path
         AudioSegment.ffprobe   = ffprobe_path
 
