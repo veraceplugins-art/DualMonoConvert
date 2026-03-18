@@ -33,7 +33,7 @@ jobs:
           mkdir -p bundle_bins
           cp "$(which ffmpeg)" bundle_bins/ffmpeg
           chmod +x bundle_bins/ffmpeg
-          dylibbundler -od -b \
+          dylibbundler -b \
             -x bundle_bins/ffmpeg \
             -d bundle_bins/ \
             -p @loader_path/ \
