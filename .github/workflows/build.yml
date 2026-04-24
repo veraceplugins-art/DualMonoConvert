@@ -50,7 +50,7 @@ jobs:
             --onefile \
             --windowed \
             --name "DualMonoConvert" \
-            --icon "assets/dmc_logo_02.icns" \
+            --icon "SOURCE CODE/GRAPHICS/Planar_Audio-_Logo_FLUO_CLEAN.icns" \
             $ADD_BINS \
             "SOURCE CODE/dualmonoconvert.py"
 
@@ -59,7 +59,7 @@ jobs:
           brew install create-dmg
           create-dmg \
             --volname "DualMonoConvert" \
-            --volicon "assets/dmc_logo_02.icns" \
+            --volicon "SOURCE CODE/GRAPHICS/Planar_Audio-_Logo_FLUO_CLEAN.icns" \
             --window-pos 200 120 \
             --window-size 600 400 \
             --icon-size 100 \
@@ -105,7 +105,7 @@ jobs:
             --onefile `
             --windowed `
             --name "DualMonoConvert" `
-            --icon "assets/dmc_logo_02.ico" `
+            --icon "SOURCE CODE/GRAPHICS/Planar_Audio-_Logo_FLUO_CLEAN.ico" `
             --add-binary "bundle_bins/ffmpeg.exe;bin" `
             "SOURCE CODE/dualmonoconvert.py"
 

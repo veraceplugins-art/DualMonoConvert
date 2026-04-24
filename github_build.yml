@@ -1,0 +1,148 @@
+name: Build DualMonoConvert
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r "SOURCE CODE/requirements.txt"
+
+      - name: Compile LGPL FFmpeg from source (macOS arm64)
+        run: |
+          set -euxo pipefail
+          brew install lame pkg-config nasm
+          curl -L "https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.gz" -o /tmp/ffmpeg.tar.gz
+          tar -xzf /tmp/ffmpeg.tar.gz -C /tmp
+          cd /tmp/ffmpeg-7.1.1
+          ./configure \
+            --prefix=/tmp/ffmpeg-install \
+            --pkg-config-flags=--static \
+            --disable-gpl \
+            --disable-nonfree \
+            --enable-libmp3lame \
+            --enable-static \
+            --disable-shared \
+            --disable-doc \
+            --disable-ffplay
+          make -j$(sysctl -n hw.logicalcpu)
+          make install
+          mkdir -p $OLDPWD/bundle_bins
+          cp /tmp/ffmpeg-install/bin/ffmpeg $OLDPWD/bundle_bins/ffmpeg
+          cp /tmp/ffmpeg-install/bin/ffprobe $OLDPWD/bundle_bins/ffprobe
+          chmod +x $OLDPWD/bundle_bins/ffmpeg $OLDPWD/bundle_bins/ffprobe
+
+      - name: Verify LGPL + MP3 encoder (macOS)
+        run: |
+          set -euxo pipefail
+          bundle_bins/ffmpeg -version | tee /tmp/ffmpeg-version.txt
+          ! grep -q -- "--enable-gpl" /tmp/ffmpeg-version.txt
+          ! grep -q -- "--enable-nonfree" /tmp/ffmpeg-version.txt
+          bundle_bins/ffmpeg -hide_banner -encoders | grep -q "libmp3lame"
+          echo "✅ LGPL verified, libmp3lame present"
+
+      - name: Build .app with PyInstaller
+        run: |
+          ADD_BINS=""
+          for f in bundle_bins/*; do
+            ADD_BINS="$ADD_BINS --add-binary $f:bin"
+          done
+          pyinstaller \
+            --onefile \
+            --windowed \
+            --name "DualMonoConvert" \
+            --icon "SOURCE CODE/GRAPHICS/Planar_Audio-_Logo_FLUO_CLEAN.icns" \
+            $ADD_BINS \
+            --add-data "COPYING.LGPLv2.1:." \
+            "SOURCE CODE/dualmonoconvert.py"
+
+      - name: Create .dmg
+        run: |
+          brew install create-dmg
+          create-dmg \
+            --volname "DualMonoConvert" \
+            --volicon "SOURCE CODE/GRAPHICS/Planar_Audio-_Logo_FLUO_CLEAN.icns" \
+            --window-pos 200 120 \
+            --window-size 600 400 \
+            --icon-size 100 \
+            --icon "DualMonoConvert.app" 175 190 \
+            --hide-extension "DualMonoConvert.app" \
+            --app-drop-link 425 190 \
+            "DualMonoConvert.dmg" \
+            "dist/"
+
+      - name: Upload .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DualMonoConvert-macOS
+          path: DualMonoConvert.dmg
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r "SOURCE CODE/requirements.txt"
+
+      - name: Download LGPL ffmpeg + ffprobe (Windows)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bundle_bins | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl.zip" -OutFile "$env:TEMP\ffmpeg.zip"
+          Expand-Archive -Path "$env:TEMP\ffmpeg.zip" -DestinationPath "$env:TEMP\ffmpeg_extracted" -Force
+          Copy-Item "$env:TEMP\ffmpeg_extracted\ffmpeg-master-latest-win64-lgpl\bin\ffmpeg.exe" bundle_bins\ffmpeg.exe
+          Copy-Item "$env:TEMP\ffmpeg_extracted\ffmpeg-master-latest-win64-lgpl\bin\ffprobe.exe" bundle_bins\ffprobe.exe
+
+      - name: Verify ffmpeg is NOT GPL / NONFREE + MP3 encoder present (Windows)
+        shell: pwsh
+        run: |
+          $ver = & .\bundle_bins\ffmpeg.exe -version
+          $ver | Select-String 'ffmpeg version|configuration'
+          if ($ver -match '--enable-gpl') { throw 'GPL build detected' }
+          if ($ver -match '--enable-nonfree') { throw 'NONFREE build detected' }
+          $enc = & .\bundle_bins\ffmpeg.exe -hide_banner -encoders
+          if (-not ($enc -match 'libmp3lame')) { throw 'Missing libmp3lame encoder' }
+
+      - name: Build .exe with PyInstaller
+        run: |
+          pyinstaller `
+            --onefile `
+            --windowed `
+            --name "DualMonoConvert" `
+            --icon "SOURCE CODE/GRAPHICS/Planar_Audio-_Logo_FLUO_CLEAN.ico" `
+            --add-binary "bundle_bins/ffmpeg.exe;bin" `
+            --add-binary "bundle_bins/ffprobe.exe;bin" `
+            --add-data "COPYING.LGPLv2.1;." `
+            "SOURCE CODE/dualmonoconvert.py"
+
+      - name: Upload .exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DualMonoConvert-Windows
+          path: dist/DualMonoConvert.exe

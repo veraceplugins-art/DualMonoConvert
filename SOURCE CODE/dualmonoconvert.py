@@ -18,13 +18,14 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QPushButton, QLabel, QTableWidget, QTableWidgetItem,
     QFileDialog, QTextEdit, QProgressBar, QHeaderView, QCheckBox,
-    QMessageBox
+    QMessageBox,
+    QDialog, QFrame
 )
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint
 from PyQt6.QtGui import (
     QDragEnterEvent, QDropEvent, QCursor,
-    QPainter, QColor, QPen, QBrush
+    QPainter, QColor, QPen, QBrush, QIcon
 )
 
 import numpy as np
@@ -269,6 +270,117 @@ def open_with_default_app(filepath):
 # WORKER THREADS
 # ============================================================================
 
+
+class AboutDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("About DualMonoConvert")
+        self.setFixedSize(500, 380)
+        self.setModal(True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 28, 32, 24)
+        layout.setSpacing(10)
+
+        # Titolo + versione
+        title = QLabel("DualMonoConvert")
+        title.setStyleSheet("font-size: 20px; font-weight: bold; color: #b3ff00; letter-spacing: -0.3px;")
+        layout.addWidget(title)
+
+        ver_label = QLabel("Version 2.5")
+        ver_label.setStyleSheet("font-size: 11px; color: #555555;")
+        layout.addWidget(ver_label)
+
+        copyright_label = QLabel("© 2026 Planar Audio. All rights reserved.")
+        copyright_label.setStyleSheet("font-size: 12px; color: #888888;")
+        layout.addWidget(copyright_label)
+
+        layout.addSpacing(6)
+
+        sep1 = QFrame()
+        sep1.setFrameShape(QFrame.Shape.HLine)
+        sep1.setStyleSheet("color: #2a2a2a;")
+        layout.addWidget(sep1)
+
+        layout.addSpacing(4)
+
+        # Link Planar Audio
+        planar_label = QLabel(
+            'Developed by <a href="https://www.planaraudio.com" style="color:#b3ff00; text-decoration:none;">'
+            'Planar Audio</a> — audio tools for music producers.'
+        )
+        planar_label.setOpenExternalLinks(True)
+        planar_label.setWordWrap(True)
+        planar_label.setStyleSheet("font-size: 12px; color: #aaaaaa;")
+        layout.addWidget(planar_label)
+
+        layout.addSpacing(10)
+
+        sep2 = QFrame()
+        sep2.setFrameShape(QFrame.Shape.HLine)
+        sep2.setStyleSheet("color: #2a2a2a;")
+        layout.addWidget(sep2)
+
+        layout.addSpacing(4)
+
+        # Open Source Components
+        oss_label = QLabel("Open Source Components")
+        oss_label.setStyleSheet("font-size: 13px; font-weight: bold; color: #cccccc;")
+        layout.addWidget(oss_label)
+
+        ffmpeg_text = QLabel(
+            'This software uses <b>FFmpeg</b> '
+            '(<a href="https://ffmpeg.org" style="color:#b3ff00; text-decoration:none;">ffmpeg.org</a>), '
+            'licensed under the GNU Lesser General Public License v2.1 (LGPLv2.1).<br>'
+            'FFmpeg source code: '
+            '<a href="https://ffmpeg.org/download.html" style="color:#b3ff00; text-decoration:none;">'
+            'ffmpeg.org/download.html</a>'
+        )
+        ffmpeg_text.setOpenExternalLinks(True)
+        ffmpeg_text.setWordWrap(True)
+        ffmpeg_text.setStyleSheet("font-size: 12px; color: #aaaaaa;")
+        layout.addWidget(ffmpeg_text)
+
+        layout.addSpacing(6)
+
+        lgpl_note = QLabel(
+            "A copy of the LGPLv2.1 license is included in this distribution "
+            "as <i>COPYING.LGPLv2.1</i>."
+        )
+        lgpl_note.setWordWrap(True)
+        lgpl_note.setStyleSheet("font-size: 11px; color: #555555;")
+        layout.addWidget(lgpl_note)
+
+        layout.addStretch()
+
+        close_btn = QPushButton("Close")
+        close_btn.setFixedWidth(100)
+        close_btn.setFixedHeight(30)
+        close_btn.clicked.connect(self.accept)
+        close_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        close_btn.setStyleSheet("""
+            QPushButton {
+                background: #222222;
+                color: #cccccc;
+                border: 1px solid #444444;
+                border-radius: 4px;
+                padding: 4px 16px;
+                font-size: 12px;
+            }
+            QPushButton:hover {
+                background: #2a2a2a;
+                border-color: #b3ff00;
+                color: #b3ff00;
+            }
+        """)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch()
+        btn_row.addWidget(close_btn)
+        layout.addLayout(btn_row)
+
+        self.setStyleSheet("QDialog { background-color: #1a1a1a; }")
+
 class ScanThread(QThread):
     progress = pyqtSignal(int, int)
     log = pyqtSignal(str)
@@ -358,6 +470,86 @@ class ConvertThread(QThread):
 # ============================================================================
 # UI COMPONENTS
 # ============================================================================
+
+
+
+
+class DividerResizeHeader(QHeaderView):
+    _MARGIN         = 8
+    _MIN_COL_W      = 40
+    _MIN_FILENAME_W = 100
+
+    def __init__(self, parent=None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.setMouseTracking(True)
+        self._active   = False
+        self._rsec     = -1
+        self._start_x  = 0
+        self._start_rw = 0
+
+    def _active_dividers(self):
+        IM = QHeaderView.ResizeMode.Interactive
+        divs = []
+        for i in range(2, self.count() - 1):
+            if self.sectionResizeMode(i + 1) == IM:
+                x = self.sectionViewportPosition(i) + self.sectionSize(i)
+                divs.append((x, i + 1))
+        return divs
+
+    def _divider_hit(self, x):
+        for div_x, rsec in self._active_dividers():
+            if abs(x - div_x) <= self._MARGIN:
+                return rsec
+        return -1
+
+    def paintSection(self, painter, rect, logical_index):
+        super().paintSection(painter, rect, logical_index)
+        IM = QHeaderView.ResizeMode.Interactive
+        if logical_index >= 2 and logical_index < self.count() - 1:
+            if self.sectionResizeMode(logical_index + 1) == IM:
+                painter.save()
+                painter.setPen(QPen(QColor(80, 80, 80), 1))
+                painter.drawLine(rect.right(), rect.top() + 4, rect.right(), rect.bottom() - 4)
+                painter.restore()
+
+    def mouseMoveEvent(self, event):
+        x = event.pos().x()
+        if self._active:
+            delta  = x - self._start_x
+            fw     = self.sectionSize(2)
+            new_rw = max(self._MIN_COL_W, self._start_rw - delta)
+            change = new_rw - self._start_rw
+            if fw - change < self._MIN_FILENAME_W:
+                allowed = fw - self._MIN_FILENAME_W
+                new_rw  = max(self._MIN_COL_W, self._start_rw + allowed)
+            self.resizeSection(self._rsec, new_rw)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+        if self._divider_hit(x) >= 0:
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            rs = self._divider_hit(event.pos().x())
+            if rs >= 0:
+                self._active   = True
+                self._rsec     = rs
+                self._start_x  = event.pos().x()
+                self._start_rw = self.sectionSize(rs)
+                event.accept()
+                return
+        self._active = False
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._active:
+            self._active = False
+            self._rsec   = -1
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
 
 class LogoLabel(QLabel):
     def __init__(self, size="large"):
@@ -667,7 +859,26 @@ class DualMonoConvertApp(QMainWindow):
         spacer_right = QWidget()
         spacer_right.setFixedWidth(90)
         spacer_right.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        top_row.addWidget(spacer_right)
+        self.about_btn = QPushButton("About")
+        self.about_btn.setFixedHeight(32)
+        self.about_btn.setFixedWidth(70)
+        self.about_btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+        self.about_btn.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                color: #888888;
+                border: 1px solid #333333;
+                border-radius: 4px;
+                font-size: 12px;
+                padding: 0 10px;
+            }}
+            QPushButton:hover {{
+                color: #b3ff00;
+                border-color: #b3ff00;
+            }}
+        """)
+        self.about_btn.clicked.connect(self._open_about)
+        top_row.addWidget(self.about_btn, alignment=Qt.AlignmentFlag.AlignVCenter)
 
         pl.addLayout(top_row)
 
@@ -702,6 +913,8 @@ class DualMonoConvertApp(QMainWindow):
         pl.addLayout(toolbar_row)
 
         self.table = QTableWidget()
+        _hdr = DividerResizeHeader(self.table)
+        self.table.setHorizontalHeader(_hdr)
         self.table.setColumnCount(6)
         self.table.setHorizontalHeaderLabels(["", "▶", "Filename", "Format", "Size KB", "Reason"])
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -773,6 +986,10 @@ class DualMonoConvertApp(QMainWindow):
         files = _collect_files(event.mimeData().urls())
         if files:
             self._on_files_received(files)
+
+    def _open_about(self):
+        dlg = AboutDialog(self)
+        dlg.exec()
 
     def _go_home(self):
         self.post_panel.setVisible(False)
@@ -979,6 +1196,14 @@ def main():
 
     app = QApplication(sys.argv)
     app.setApplicationName("DualMonoConvert")
+
+    # Icona app: usa .icns su macOS, .ico su Windows
+    if platform.system() == "Darwin":
+        icon_path = "/Users/vincenzofenudi/Desktop/DUALMONOCONVERT/SOURCE CODE/GRAPHICS/DualMonoConvert.icns"
+    else:
+        icon_path = "/Users/vincenzofenudi/Desktop/DUALMONOCONVERT/SOURCE CODE/GRAPHICS/DualMonoConvert.ico"
+
+    app.setWindowIcon(QIcon(icon_path))
     window = DualMonoConvertApp()
     window.show()
     sys.exit(app.exec())
