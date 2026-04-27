@@ -231,7 +231,7 @@ def convert_mp3_to_mono(filepath):
             ffmpeg_path,
             '-y',
             '-i', filepath,
-            '-ac', '1',
+            '-af', 'pan=mono|c0=FL',
             '-b:a', '320k',
             tmp
         ]
